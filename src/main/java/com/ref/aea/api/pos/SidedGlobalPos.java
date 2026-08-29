@@ -1,5 +1,6 @@
 package com.ref.aea.api.pos;
 
+import com.mojang.logging.LogUtils;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.ref.aea.core.localization.AEAToolTips;
@@ -17,12 +18,16 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.NotNull;
+import org.slf4j.Logger;
 
 public record SidedGlobalPos(GlobalPos globalPos, Optional<Direction> direction) {
+
+  private static final Logger LOGGER = LogUtils.getLogger();
 
   public static final String NBT_SIDED_GLOBAL_POS = "sided_global_pos";
 
@@ -46,11 +51,21 @@ public record SidedGlobalPos(GlobalPos globalPos, Optional<Direction> direction)
   }
 
   public CompoundTag toNbt(@NotNull CompoundTag tag) {
-    CODEC
-        .encodeStart(NbtOps.INSTANCE, this)
-        .result()
-        .ifPresent(nbt -> tag.put(NBT_SIDED_GLOBAL_POS, nbt));
+    encode(this).ifPresent(nbt -> tag.put(NBT_SIDED_GLOBAL_POS, nbt));
     return tag;
+  }
+
+  public void toNbt(@NotNull ItemStack stack) {
+    Optional<Tag> encoded = encode(this);
+    if (encoded.isEmpty()) {
+      return;
+    }
+    CompoundTag tag = stack.getTag();
+    if (tag == null) {
+      tag = new CompoundTag();
+      stack.setTag(tag);
+    }
+    tag.put(NBT_SIDED_GLOBAL_POS, encoded.get());
   }
 
   public CompoundTag toNbt() {
@@ -59,26 +74,51 @@ public record SidedGlobalPos(GlobalPos globalPos, Optional<Direction> direction)
 
   public static Optional<SidedGlobalPos> fromNbt(CompoundTag tag) {
     if (tag != null && tag.contains(NBT_SIDED_GLOBAL_POS, Tag.TAG_COMPOUND)) {
-      return CODEC.parse(NbtOps.INSTANCE, tag.getCompound(NBT_SIDED_GLOBAL_POS)).result();
+      return CODEC
+          .parse(NbtOps.INSTANCE, tag.getCompound(NBT_SIDED_GLOBAL_POS))
+          .resultOrPartial(SidedGlobalPos::reportCodecError);
     }
     return Optional.empty();
   }
 
-  public static boolean removeNbt(CompoundTag tag) {
-    if (tag != null && tag.contains(NBT_SIDED_GLOBAL_POS, Tag.TAG_COMPOUND)) {
-      tag.remove(SidedGlobalPos.NBT_SIDED_GLOBAL_POS);
-      return true;
-    }
-    return false;
+  public static boolean removeNbt(ItemStack stack) {
+    CompoundTag tag = stack.getTag();
+    boolean present = tag != null && tag.contains(NBT_SIDED_GLOBAL_POS, Tag.TAG_COMPOUND);
+    stack.removeTagKey(NBT_SIDED_GLOBAL_POS);
+    return present;
   }
 
   public static CompoundTag listToNbt(
       @NotNull CompoundTag tag, Collection<SidedGlobalPos> positions) {
+    if (positions.isEmpty()) {
+      tag.remove(NBT_SIDED_GLOBAL_POS_LIST);
+      return tag;
+    }
     LIST_CODEC
         .encodeStart(NbtOps.INSTANCE, List.copyOf(positions))
-        .result()
+        .resultOrPartial(SidedGlobalPos::reportCodecError)
         .ifPresent(nbt -> tag.put(NBT_SIDED_GLOBAL_POS_LIST, nbt));
     return tag;
+  }
+
+  public static void listToNbt(@NotNull ItemStack stack, Collection<SidedGlobalPos> positions) {
+    if (positions.isEmpty()) {
+      stack.removeTagKey(NBT_SIDED_GLOBAL_POS_LIST);
+      return;
+    }
+    Optional<Tag> encoded =
+        LIST_CODEC
+            .encodeStart(NbtOps.INSTANCE, List.copyOf(positions))
+            .resultOrPartial(SidedGlobalPos::reportCodecError);
+    if (encoded.isEmpty()) {
+      return;
+    }
+    CompoundTag tag = stack.getTag();
+    if (tag == null) {
+      tag = new CompoundTag();
+      stack.setTag(tag);
+    }
+    tag.put(NBT_SIDED_GLOBAL_POS_LIST, encoded.get());
   }
 
   public static CompoundTag listToNbt(Collection<SidedGlobalPos> positions) {
@@ -89,18 +129,26 @@ public record SidedGlobalPos(GlobalPos globalPos, Optional<Direction> direction)
     if (tag != null && tag.contains(NBT_SIDED_GLOBAL_POS_LIST, Tag.TAG_LIST)) {
       return LIST_CODEC
           .parse(NbtOps.INSTANCE, tag.get(NBT_SIDED_GLOBAL_POS_LIST))
-          .result()
+          .resultOrPartial(SidedGlobalPos::reportCodecError)
           .orElse(List.of());
     }
     return List.of();
   }
 
-  public static boolean removeListNbt(CompoundTag tag) {
+  public static void removeListNbt(CompoundTag tag) {
     if (tag != null && tag.contains(NBT_SIDED_GLOBAL_POS_LIST, Tag.TAG_LIST)) {
       tag.remove(SidedGlobalPos.NBT_SIDED_GLOBAL_POS_LIST);
-      return true;
     }
-    return false;
+  }
+
+  private static void reportCodecError(String detail) {
+    LOGGER.warn("Sided global position codec rejected data: {}", detail);
+  }
+
+  private static Optional<Tag> encode(SidedGlobalPos position) {
+    return CODEC
+        .encodeStart(NbtOps.INSTANCE, position)
+        .resultOrPartial(SidedGlobalPos::reportCodecError);
   }
 
   public @NotNull MutableComponent getToolTip() {

@@ -104,23 +104,19 @@ public class AEMemoryCardHandler {
 
   private static boolean performApply(
       Object target, String targetName, String storedName, CompoundTag data, ServerPlayer player) {
-    try {
-      if (Objects.equals(targetName, storedName)) {
-        if (target instanceof IPart part) {
-          part.importSettings(SettingsFrom.MEMORY_CARD, data, player);
-        } else if (target instanceof AEBaseBlockEntity be) {
-          be.importSettings(SettingsFrom.MEMORY_CARD, data, player);
-        }
-      } else {
-        if (target instanceof IPart part) {
-          MemoryCardItem.importGenericSettings(part, data, player);
-        } else if (target instanceof AEBaseBlockEntity be) {
-          MemoryCardItem.importGenericSettings(be, data, player);
-        }
+    if (Objects.equals(targetName, storedName)) {
+      if (target instanceof IPart part) {
+        part.importSettings(SettingsFrom.MEMORY_CARD, data, player);
+      } else if (target instanceof AEBaseBlockEntity be) {
+        be.importSettings(SettingsFrom.MEMORY_CARD, data, player);
       }
-      return true;
-    } catch (Exception e) {
-      return false;
+    } else {
+      if (target instanceof IPart part) {
+        MemoryCardItem.importGenericSettings(part, data, player);
+      } else if (target instanceof AEBaseBlockEntity be) {
+        MemoryCardItem.importGenericSettings(be, data, player);
+      }
     }
+    return true;
   }
 }

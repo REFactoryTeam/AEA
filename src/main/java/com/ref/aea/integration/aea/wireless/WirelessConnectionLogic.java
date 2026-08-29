@@ -98,13 +98,21 @@ public class WirelessConnectionLogic implements IGridTickable, IWirelessConnecti
 
       if (remoteNode == null || remoteNode == myNode) continue;
 
-      try {
+      if (needsConnection(myNode, remoteNode)) {
         IGridConnection connection = GridHelper.createConnection(myNode, remoteNode);
         activeConnections.put(target, connection);
-      } catch (Exception ignored) {
-
       }
     }
+  }
+
+  private static boolean needsConnection(IGridNode first, IGridNode second) {
+    for (IGridConnection connection : first.getConnections()) {
+      if ((connection.a() == first && connection.b() == second)
+          || (connection.a() == second && connection.b() == first)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Override

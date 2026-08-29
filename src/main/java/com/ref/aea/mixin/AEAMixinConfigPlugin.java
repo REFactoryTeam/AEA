@@ -1,15 +1,20 @@
 package com.ref.aea.mixin;
 
 import com.electronwill.nightconfig.core.file.CommentedFileConfig;
+import com.electronwill.nightconfig.core.io.ParsingException;
+import com.mojang.logging.LogUtils;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import net.minecraftforge.fml.loading.FMLPaths;
 import org.objectweb.asm.tree.ClassNode;
+import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 public class AEAMixinConfigPlugin implements IMixinConfigPlugin {
+
+  private static final Logger LOGGER = LogUtils.getLogger();
 
   private static boolean enableFtbUltimine = true;
   private static boolean enableBuildingGadgets2 = true;
@@ -20,17 +25,18 @@ public class AEAMixinConfigPlugin implements IMixinConfigPlugin {
   @Override
   public void onLoad(String mixinPackage) {
     final Path configPath = FMLPaths.CONFIGDIR.get().resolve("aea-common.toml");
-    try {
-      final CommentedFileConfig configData = CommentedFileConfig.builder(configPath).build();
+    try (CommentedFileConfig configData = CommentedFileConfig.builder(configPath).build()) {
       configData.load();
       enableFtbUltimine = configData.getOrElse("mixin.FTB_ULTIMINE", true);
       enableBuildingGadgets2 = configData.getOrElse("mixin.BUILDING_GADGETS2", true);
       enableAeCraftingBlocked = configData.getOrElse("mixin.AE_CRAFTING_BLOCKED", true);
       enableAeCraftingPatternTimes = configData.getOrElse("mixin.AE_CRAFTING_PATTERN_TIMES", true);
       enableAeCraftingColor = configData.getOrElse("mixin.AE_CRAFTING_COLOR", true);
-      configData.close();
-    } catch (Exception e) {
-      System.err.println("[AEA] Failed to load mixin config manually: " + e.getMessage());
+    } catch (ParsingException | ClassCastException exception) {
+      LOGGER.error(
+          "Unable to read mixin configuration from {}; defaults remain active",
+          configPath,
+          exception);
     }
   }
 

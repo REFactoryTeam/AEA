@@ -41,8 +41,7 @@ public class MirrorConnectionToolItem extends Item
       @NotNull Level level, @NotNull Player player, @NotNull InteractionHand hand) {
     ItemStack stack = player.getItemInHand(hand);
     if (player.isSecondaryUseActive()) {
-      if (!level.isClientSide && SidedGlobalPos.removeNbt(stack.getTag())) {
-        if (stack.getTag().isEmpty()) stack.setTag(null);
+      if (!level.isClientSide && SidedGlobalPos.removeNbt(stack)) {
         player.displayClientMessage(
             Component.translatable(AEAToolTips.MirrorInfoClear.getTranslationKey()), true);
       }
@@ -61,7 +60,7 @@ public class MirrorConnectionToolItem extends Item
     SidedGlobalPos sourceToRecord = this.getSidedGlobalPosFormUseOnContext(context);
 
     if (!level.isClientSide) {
-      sourceToRecord.toNbt(context.getItemInHand().getOrCreateTag());
+      sourceToRecord.toNbt(context.getItemInHand());
       if (player != null) {
         player.displayClientMessage(sourceToRecord.getToolTip(), true);
       }

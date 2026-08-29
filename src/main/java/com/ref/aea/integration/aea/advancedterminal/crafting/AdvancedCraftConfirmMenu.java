@@ -8,6 +8,7 @@ import appeng.api.networking.security.IActionSource;
 import appeng.api.stacks.AEKey;
 import appeng.api.storage.ISubMenuHost;
 import appeng.core.AELog;
+import appeng.core.localization.PlayerMessages;
 import appeng.me.helpers.PlayerSource;
 import appeng.menu.AEBaseMenu;
 import appeng.menu.ISubMenu;
@@ -23,6 +24,8 @@ import com.ref.aea.integration.aea.advancedterminal.AdvancedTerminalPart;
 import com.ref.aea.network.AEANetwork;
 import it.unimi.dsi.fastutil.ints.IntSet;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -123,22 +126,20 @@ public class AdvancedCraftConfirmMenu extends AEBaseMenu implements ISubMenu {
     var firstToCraft = stacksToCraft.get(0);
     var subsequentCrafts = stacksToCraft.subList(1, stacksToCraft.size());
 
-    try {
-      MenuOpener.open(AdvancedCraftConfirmMenu.TYPE, player, locator);
+    if (!MenuOpener.open(AdvancedCraftConfirmMenu.TYPE, player, locator)) {
+      return;
+    }
 
-      if (player.containerMenu instanceof AdvancedCraftConfirmMenu ccc) {
-        if (!ccc.planJob(
-            firstToCraft.what(), firstToCraft.amount(), CalculationStrategy.CRAFT_LESS)) {
-          ccc.setValidMenu(false);
-          return;
-        }
-        ccc.mode = mode;
-        ccc.currentTargetSlots = firstToCraft.slot(); // 保存槽位集合
-        ccc.autoCraftingQueue = subsequentCrafts;
-        ccc.broadcastChanges();
+    if (player.containerMenu instanceof AdvancedCraftConfirmMenu ccc) {
+      if (!ccc.planJob(
+          firstToCraft.what(), firstToCraft.amount(), CalculationStrategy.CRAFT_LESS)) {
+        ccc.setValidMenu(false);
+        return;
       }
-    } catch (Throwable e) {
-      AELog.info(e);
+      ccc.mode = mode;
+      ccc.currentTargetSlots = firstToCraft.slot(); // 保存槽位集合
+      ccc.autoCraftingQueue = subsequentCrafts;
+      ccc.broadcastChanges();
     }
   }
 
@@ -209,15 +210,25 @@ public class AdvancedCraftConfirmMenu extends AEBaseMenu implements ISubMenu {
           AEANetwork.INSTANCE.send(PacketDistributor.PLAYER.with(() -> serverPlayer), packet);
         }
 
-      } catch (Throwable e) {
-        this.getPlayerInventory().player.sendSystemMessage(Component.literal("Error: " + e));
-        AELog.warn("Failed to start crafting job.", e);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        handleCalculationFailure(interrupted);
+      } catch (ExecutionException execution) {
+        handleCalculationFailure(execution.getCause() != null ? execution.getCause() : execution);
+      } catch (CancellationException cancelled) {
         this.setValidMenu(false);
         this.result = null;
       }
 
       this.job = null;
     }
+  }
+
+  private void handleCalculationFailure(Throwable failure) {
+    this.getPlayerInventory().player.sendSystemMessage(PlayerMessages.CommunicationError.text());
+    AELog.warn("Failed to calculate advanced terminal crafting job.", failure);
+    this.setValidMenu(false);
+    this.result = null;
   }
 
   private IGrid getGrid() {
