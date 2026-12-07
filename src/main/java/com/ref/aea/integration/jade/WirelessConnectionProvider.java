@@ -88,8 +88,17 @@ public enum WirelessConnectionProvider
       }
     }
     pos.forEach(
-        (direction, sidedGlobalPos) ->
-            compoundTag.put(direction.getName(), SidedGlobalPos.listToNbt(sidedGlobalPos)));
+        (direction, sidedGlobalPos) -> {
+          String directionTag = direction.getName();
+          if (!sidedGlobalPos.isEmpty()) {
+            CompoundTag encoded = SidedGlobalPos.listToNbt(sidedGlobalPos);
+            if (!encoded.isEmpty()) {
+              compoundTag.put(directionTag, encoded);
+              return;
+            }
+          }
+          compoundTag.remove(directionTag);
+        });
   }
 
   @Override

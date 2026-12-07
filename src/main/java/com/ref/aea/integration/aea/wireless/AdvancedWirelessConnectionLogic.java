@@ -7,13 +7,16 @@ import appeng.api.networking.ticking.TickingRequest;
 import appeng.core.settings.TickRates;
 import appeng.me.helpers.BlockEntityNodeListener;
 import appeng.me.helpers.IGridConnectedBlockEntity;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.ref.aea.AEA;
 import com.ref.aea.api.pos.SidedGlobalPos;
 import com.ref.aea.api.wireless.IWirelessConnectionLogic;
 import com.ref.aea.api.wireless.IWirelessConnectionLogicHost;
 import java.util.*;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -21,6 +24,10 @@ import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
 
 public class AdvancedWirelessConnectionLogic implements IGridTickable, IWirelessConnectionLogic {
+
+  private static final String FREQUENCY_GROUPS_TAG = "FrequencyGroups";
+  private static final Codec<List<FrequencyGroup>> FREQUENCY_GROUPS_CODEC =
+      FrequencyGroup.CODEC.listOf();
 
   private final IWirelessConnectionLogicHost host;
   private final IManagedGridNode mainNode;
@@ -88,10 +95,9 @@ public class AdvancedWirelessConnectionLogic implements IGridTickable, IWireless
     IManagedGridNode subNode = subNodes.computeIfAbsent(frequency, this::createNewSubNode);
     IGridNode nodeNode = subNode.getNode();
     if (nodeNode == null) return;
-    try {
+    if (needsConnection(nodeNode, remoteNode)) {
       IGridConnection conn = GridHelper.createConnection(nodeNode, remoteNode);
       activeConnections.put(target, conn);
-    } catch (Exception ignored) {
     }
   }
 
@@ -109,13 +115,20 @@ public class AdvancedWirelessConnectionLogic implements IGridTickable, IWireless
 
     IGridNode mainGridNode = mainNode.getNode();
     IGridNode subGridNode = newNode.getNode();
-    if (mainGridNode != null && subGridNode != null) {
-      try {
-        GridHelper.createConnection(mainGridNode, subGridNode);
-      } catch (Exception ignored) {
-      }
+    if (mainGridNode != null && subGridNode != null && needsConnection(mainGridNode, subGridNode)) {
+      GridHelper.createConnection(mainGridNode, subGridNode);
     }
     return newNode;
+  }
+
+  private static boolean needsConnection(IGridNode first, IGridNode second) {
+    for (IGridConnection connection : first.getConnections()) {
+      if ((connection.a() == first && connection.b() == second)
+          || (connection.a() == second && connection.b() == first)) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private void cleanUpInvalidConnections(MinecraftServer server) {
@@ -168,43 +181,58 @@ public class AdvancedWirelessConnectionLogic implements IGridTickable, IWireless
   }
 
   public void writeToNBT(CompoundTag tag) {
-    Map<Integer, List<SidedGlobalPos>> groupedPositions = new HashMap<>();
+    if (targetPositions.isEmpty()) {
+      tag.remove(FREQUENCY_GROUPS_TAG);
+      return;
+    }
+    Map<Integer, List<SidedGlobalPos>> groupedPositions = new TreeMap<>();
     targetPositions.forEach(
         (pos, freq) -> groupedPositions.computeIfAbsent(freq, k -> new ArrayList<>()).add(pos));
 
-    ListTag freqListTag = new ListTag();
-
-    for (Map.Entry<Integer, List<SidedGlobalPos>> entry : groupedPositions.entrySet()) {
-      CompoundTag freqGroupTag = new CompoundTag();
-
-      freqGroupTag.putInt("Freq", entry.getKey());
-
-      SidedGlobalPos.listToNbt(freqGroupTag, entry.getValue());
-
-      freqListTag.add(freqGroupTag);
-    }
-
-    tag.put("FrequencyGroups", freqListTag);
+    List<FrequencyGroup> groups =
+        groupedPositions.entrySet().stream()
+            .map(entry -> new FrequencyGroup(entry.getKey(), List.copyOf(entry.getValue())))
+            .toList();
+    FREQUENCY_GROUPS_CODEC
+        .encodeStart(NbtOps.INSTANCE, groups)
+        .resultOrPartial(AdvancedWirelessConnectionLogic::reportCodecError)
+        .ifPresentOrElse(
+            encoded -> tag.put(FREQUENCY_GROUPS_TAG, encoded),
+            () -> tag.remove(FREQUENCY_GROUPS_TAG));
   }
 
   public void readFromNBT(CompoundTag tag) {
     destroy();
     targetPositions.clear();
-    if (tag.contains("FrequencyGroups", Tag.TAG_LIST)) {
-      ListTag freqListTag = tag.getList("FrequencyGroups", Tag.TAG_COMPOUND);
-
-      for (int i = 0; i < freqListTag.size(); i++) {
-        CompoundTag freqGroupTag = freqListTag.getCompound(i);
-
-        int freq = freqGroupTag.getInt("Freq");
-
-        List<SidedGlobalPos> positions = SidedGlobalPos.listFromNbt(freqGroupTag);
-
-        for (SidedGlobalPos pos : positions) {
-          targetPositions.put(pos, freq);
-        }
-      }
+    if (tag.contains(FREQUENCY_GROUPS_TAG, Tag.TAG_LIST)) {
+      FREQUENCY_GROUPS_CODEC
+          .parse(NbtOps.INSTANCE, tag.get(FREQUENCY_GROUPS_TAG))
+          .resultOrPartial(AdvancedWirelessConnectionLogic::reportCodecError)
+          .orElse(List.of())
+          .forEach(
+              group -> {
+                for (SidedGlobalPos pos : group.positions()) {
+                  targetPositions.put(pos, group.frequency());
+                }
+              });
     }
+  }
+
+  private static void reportCodecError(String detail) {
+    AEA.LOGGER.warn("Wireless frequency group codec rejected data: {}", detail);
+  }
+
+  private record FrequencyGroup(int frequency, List<SidedGlobalPos> positions) {
+    private static final Codec<FrequencyGroup> CODEC =
+        RecordCodecBuilder.create(
+            instance ->
+                instance
+                    .group(
+                        Codec.INT.fieldOf("Freq").forGetter(FrequencyGroup::frequency),
+                        SidedGlobalPos.LIST_CODEC
+                            .fieldOf(SidedGlobalPos.NBT_SIDED_GLOBAL_POS_LIST)
+                            .forGetter(FrequencyGroup::positions))
+                    .apply(instance, FrequencyGroup::new));
   }
 
   @Override

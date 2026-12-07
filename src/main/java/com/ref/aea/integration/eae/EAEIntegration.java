@@ -14,9 +14,11 @@ import com.ref.aea.integration.eae.mirror.MirrorEXPatternProviderBlock;
 import com.ref.aea.integration.eae.mirror.MirrorEXPatternProviderBlockEntity;
 import com.ref.aea.integration.eae.mirror.MirrorEXPatternProviderPart;
 import java.util.List;
+import java.util.function.BiConsumer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -70,5 +72,11 @@ public class EAEIntegration {
         AEARecipeProvider.i(AEItems.SINGULARITY));
 
     DistExecutor.safeRunWhenOn(Dist.CLIENT, () -> EAEIntegrationClient::init);
+  }
+
+  public static void forEachMirrorProvider(BiConsumer<ItemLike, String> consumer) {
+    String group = MIRROR_EX_PATTERN_PROVIDER_BLOCK.get().getDescriptionId();
+    consumer.accept(MIRROR_EX_PATTERN_PROVIDER_BLOCK.get(), group);
+    consumer.accept(MIRROR_EX_PATTERN_PROVIDER_PART.get(), group);
   }
 }

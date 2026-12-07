@@ -45,9 +45,8 @@ public class WirelessConnectionToolItem extends Item implements IWirelessConnect
       @NotNull Level level, @NotNull Player player, @NotNull InteractionHand hand) {
     ItemStack stack = player.getItemInHand(hand);
     if (player.isSecondaryUseActive()) {
-      if (!level.isClientSide && SidedGlobalPos.removeNbt(stack.getTag())) {
+      if (!level.isClientSide && SidedGlobalPos.removeNbt(stack)) {
         this.syncLogicToItem(stack);
-        if (stack.getTag().isEmpty()) stack.setTag(null);
         player.displayClientMessage(
             Component.translatable(AEAToolTips.WirelessConnectionHostClear.getTranslationKey()),
             true);

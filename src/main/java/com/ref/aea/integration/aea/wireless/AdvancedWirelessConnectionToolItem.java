@@ -47,10 +47,9 @@ public class AdvancedWirelessConnectionToolItem extends WirelessConnectionToolIt
       @NotNull Level level, @NotNull Player player, @NotNull InteractionHand hand) {
     ItemStack stack = player.getItemInHand(hand);
     if (player.isSecondaryUseActive()) {
-      if (!level.isClientSide && SidedGlobalPos.removeNbt(stack.getTag())) {
+      if (!level.isClientSide && SidedGlobalPos.removeNbt(stack)) {
         this.setFrequency(stack, 0);
         this.syncLogicToItem(stack);
-        if (stack.getTag().isEmpty()) stack.setTag(null);
         player.displayClientMessage(
             Component.translatable(AEAToolTips.WirelessConnectionHostClear.getTranslationKey()),
             true);
@@ -110,7 +109,7 @@ public class AdvancedWirelessConnectionToolItem extends WirelessConnectionToolIt
                 positions = advanced.getSidedGlobalPos(getFrequency(stack));
                 List<Integer> freqs = advanced.getFrequencys();
                 if (!freqs.isEmpty()) {
-                  stack.getOrCreateTag().putIntArray("active_frequencies", freqs);
+                  tag.putIntArray("active_frequencies", freqs);
                 } else {
                   tag.remove("active_frequencies");
                 }
@@ -118,7 +117,7 @@ public class AdvancedWirelessConnectionToolItem extends WirelessConnectionToolIt
                 positions = logic.getSidedGlobalPos();
               }
               if (!positions.isEmpty()) {
-                SidedGlobalPos.listToNbt(stack.getOrCreateTag(), positions);
+                SidedGlobalPos.listToNbt(tag, positions);
               } else {
                 SidedGlobalPos.removeListNbt(tag);
               }
@@ -127,6 +126,9 @@ public class AdvancedWirelessConnectionToolItem extends WirelessConnectionToolIt
               SidedGlobalPos.removeListNbt(tag);
               tag.remove("active_frequencies");
             });
+    if (tag.isEmpty()) {
+      stack.setTag(null);
+    }
   }
 
   public List<Integer> getActiveFrequencies(@NotNull ItemStack stack) {
@@ -161,9 +163,7 @@ public class AdvancedWirelessConnectionToolItem extends WirelessConnectionToolIt
 
   public void setFrequency(@NotNull ItemStack stack, int frequency) {
     if (frequency == 0) {
-      if (stack.getTag() != null) {
-        stack.getTag().remove("frequency");
-      }
+      stack.removeTagKey("frequency");
     } else {
       stack.getOrCreateTag().putInt("frequency", frequency);
     }

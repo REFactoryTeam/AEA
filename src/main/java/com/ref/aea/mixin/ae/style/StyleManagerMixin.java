@@ -4,6 +4,7 @@ import appeng.client.gui.style.ScreenStyle;
 import appeng.client.gui.style.StyleManager;
 import appeng.core.AppEng;
 import com.google.gson.JsonObject;
+import com.mojang.logging.LogUtils;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -22,7 +23,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @OnlyIn(Dist.CLIENT)
 @Mixin(value = StyleManager.class, remap = false)
 public abstract class StyleManagerMixin {
-
   @Shadow private static ResourceManager resourceManager;
 
   @Shadow
@@ -68,7 +68,9 @@ public abstract class StyleManagerMixin {
 
                   cir.setReturnValue(combineLayers(layers));
                 }
-              } catch (IOException ignored) {
+              } catch (IOException exception) {
+                LogUtils.getLogger()
+                    .error("Unable to read AE2 screen style overlay {}", shadowId, exception);
               }
             });
   }

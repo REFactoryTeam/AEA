@@ -159,11 +159,19 @@ public class ExtendedWirelessConnectionProviderBlockEntity extends AEBaseBlockEn
 
       CompoundTag nodeTag = new CompoundTag();
       nodes[i].saveToNBT(nodeTag);
-      data.put(prefix + "node", nodeTag);
+      if (nodeTag.isEmpty()) {
+        data.remove(prefix + "node");
+      } else {
+        data.put(prefix + "node", nodeTag);
+      }
 
       CompoundTag logicTag = new CompoundTag();
       logics[i].writeToNBT(logicTag);
-      data.put(prefix + "logic", logicTag);
+      if (logicTag.isEmpty()) {
+        data.remove(prefix + "logic");
+      } else {
+        data.put(prefix + "logic", logicTag);
+      }
     }
   }
 }

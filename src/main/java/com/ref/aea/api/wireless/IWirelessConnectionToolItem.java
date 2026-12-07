@@ -26,9 +26,9 @@ import org.jetbrains.annotations.Nullable;
 public interface IWirelessConnectionToolItem extends ISidedGlobalPosRenderItem {
   default void setLogic(@Nullable SidedGlobalPos pos, @NotNull ItemStack stack) {
     if (pos != null) {
-      pos.toNbt(stack.getOrCreateTag());
+      pos.toNbt(stack);
     } else {
-      SidedGlobalPos.removeNbt(stack.getTag());
+      stack.removeTagKey(SidedGlobalPos.NBT_SIDED_GLOBAL_POS);
     }
   }
 
@@ -83,8 +83,8 @@ public interface IWirelessConnectionToolItem extends ISidedGlobalPosRenderItem {
         .map(ISidedGlobalPosHost::getSidedGlobalPos)
         .filter(pos -> !pos.isEmpty())
         .ifPresentOrElse(
-            positions -> SidedGlobalPos.listToNbt(stack.getOrCreateTag(), positions),
-            () -> SidedGlobalPos.removeListNbt(stack.getTag()));
+            positions -> SidedGlobalPos.listToNbt(stack, positions),
+            () -> stack.removeTagKey(SidedGlobalPos.NBT_SIDED_GLOBAL_POS_LIST));
   }
 
   @OnlyIn(Dist.CLIENT)

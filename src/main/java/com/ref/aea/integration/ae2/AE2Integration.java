@@ -14,9 +14,11 @@ import com.ref.aea.integration.ae2.mirror.MirrorPatternProviderBlock;
 import com.ref.aea.integration.ae2.mirror.MirrorPatternProviderBlockEntity;
 import com.ref.aea.integration.ae2.mirror.MirrorPatternProviderPart;
 import java.util.List;
+import java.util.function.BiConsumer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -70,5 +72,11 @@ public class AE2Integration {
         AEARecipeProvider.i(AEItems.SINGULARITY));
 
     DistExecutor.safeRunWhenOn(Dist.CLIENT, () -> AE2IntegrationClient::init);
+  }
+
+  public static void forEachMirrorProvider(BiConsumer<ItemLike, String> consumer) {
+    String group = MIRROR_PATTERN_PROVIDER_BLOCK.get().getDescriptionId();
+    consumer.accept(MIRROR_PATTERN_PROVIDER_BLOCK.get(), group);
+    consumer.accept(MIRROR_PATTERN_PROVIDER_PART.get(), group);
   }
 }
