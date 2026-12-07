@@ -30,6 +30,8 @@ public class AEA {
   public static boolean EAE = ModList.get().isLoaded("expatternprovider");
   public static boolean AAE = ModList.get().isLoaded("advanced_ae");
   public static boolean CREATE = ModList.get().isLoaded("create");
+  public static boolean APPFLUX = ModList.get().isLoaded("appflux");
+  public static boolean PCCARD = ModList.get().isLoaded("pccard");
 
   public AEA(FMLJavaModLoadingContext context) {
     AEAIntegration.init();

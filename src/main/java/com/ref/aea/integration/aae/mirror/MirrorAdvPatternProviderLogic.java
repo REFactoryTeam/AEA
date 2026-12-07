@@ -3,14 +3,12 @@ package com.ref.aea.integration.aae.mirror;
 import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.IManagedGridNode;
-import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.parts.IPart;
 import appeng.api.parts.IPartHost;
 import appeng.util.inv.AppEngInternalInventory;
 import appeng.util.inv.filter.AEItemFilters;
 import com.ref.aea.api.mirror.IMirror;
 import com.ref.aea.api.mirror.IMirrorPatternService;
-import com.ref.aea.api.mixin.ae.crafting.mirror.IMixinAdvPatternProviderLogic;
 import com.ref.aea.api.mixin.ae.crafting.mirror.IMixinPatternProviderLogic;
 import com.ref.aea.api.pos.SidedGlobalPos;
 import java.util.*;
@@ -29,7 +27,9 @@ public class MirrorAdvPatternProviderLogic extends AdvPatternProviderLogic
     implements IMirror<AdvPatternProviderLogic> {
 
   @Nullable private SidedGlobalPos sourcePos;
+  @Nullable private InternalInventory activePatternInv;
 
+  private final AdvPatternProviderLogicHost mirrorHost;
   private final Class<? extends AdvPatternProviderLogicHost> targetPartClass;
   private final Class<? extends AdvPatternProviderLogicHost> targetBeClass;
 
@@ -40,6 +40,7 @@ public class MirrorAdvPatternProviderLogic extends AdvPatternProviderLogic
       Class<? extends AdvPatternProviderLogicHost> targetPartClass,
       Class<? extends AdvPatternProviderLogicHost> targetBeClass) {
     super(mainNode, host, patternInventorySize);
+    this.mirrorHost = host;
     this.targetPartClass = targetPartClass;
     this.targetBeClass = targetBeClass;
 
@@ -79,7 +80,9 @@ public class MirrorAdvPatternProviderLogic extends AdvPatternProviderLogic
 
   @Override
   public Optional<AdvPatternProviderLogic> getSource() {
-    if (sourcePos == null) return Optional.empty();
+    if (sourcePos == null || this.mirrorHost.getBlockEntity() == null || this.isClientSide()) {
+      return Optional.empty();
+    }
 
     MinecraftServer server = ServerLifecycleHooks.getCurrentServer();
     if (server == null || !server.isRunning()) return Optional.empty();
@@ -154,36 +157,34 @@ public class MirrorAdvPatternProviderLogic extends AdvPatternProviderLogic
 
   @Override
   public InternalInventory getPatternInv() {
+    if (this.activePatternInv != null) {
+      return this.activePatternInv;
+    }
     return this.getSource()
         .map(AdvPatternProviderLogic::getPatternInv)
         .orElse(super.getPatternInv());
   }
 
   public void syncFromSource(AdvPatternProviderLogic source) {
-    IMixinPatternProviderLogic thisMixin = (IMixinPatternProviderLogic) this;
-    IMixinPatternProviderLogic sourceMixin = (IMixinPatternProviderLogic) source;
-
-    thisMixin.AEA$setPatterns(sourceMixin.AEA$getPatterns());
-    thisMixin.AEA$setPatternInputs(sourceMixin.AEA$getPatternInputs());
-
-    if (thisMixin instanceof IMixinAdvPatternProviderLogic advThisMixin
-        && sourceMixin instanceof IMixinAdvPatternProviderLogic advSourceMixin) {
-      advThisMixin.AAE$setOutputCache(advSourceMixin.AAE$getOutputCache());
+    if (this.mirrorHost.getBlockEntity() == null
+        || this.mirrorHost.getBlockEntity().getLevel() == null) {
+      return;
     }
-
-    ICraftingProvider.requestUpdate(thisMixin.AEA$getMainNode());
+    this.activePatternInv = source.getPatternInv();
+    try {
+      this.updatePatterns();
+    } finally {
+      this.activePatternInv = null;
+    }
   }
 
   private void clearLocalCache() {
-    IMixinPatternProviderLogic thisMixin = (IMixinPatternProviderLogic) this;
-    thisMixin.AEA$setPatterns(new ArrayList<>());
-    thisMixin.AEA$setPatternInputs(new HashSet<>());
-
-    if (thisMixin instanceof IMixinAdvPatternProviderLogic advThisMixin) {
-      advThisMixin.AAE$setOutputCache(new HashSet<>());
+    this.activePatternInv = super.getPatternInv();
+    try {
+      this.updatePatterns();
+    } finally {
+      this.activePatternInv = null;
     }
-
-    ICraftingProvider.requestUpdate(thisMixin.AEA$getMainNode());
   }
 
   @Override
